@@ -89,14 +89,15 @@ class DeltaSyncConfig:
 
 def delta_sync_static_eligible(args: Any) -> bool:
     """Shared static eligibility gate for BF16 sharded delta weight sync."""
-    from relax.utils.device import is_npu_available
+    if not getattr(args, "memory_weight_sync_config", None):
+        return False
+    from relax.utils import device as device_utils
 
     return bool(
-        getattr(args, "memory_weight_sync_config", None)
-        and getattr(args, "fully_async", False)
+        getattr(args, "fully_async", False)
         and not getattr(args, "hybrid", False)
         and not getattr(args, "use_shard_p2p_weight_sync", False)
-        and not is_npu_available
+        and not getattr(device_utils, "is_npu_available", False)
         and not getattr(args, "use_megatron_fsdp", False)
         and getattr(args, "bf16", False)
         and getattr(args, "megatron_to_hf_mode", "bridge") == "bridge"
