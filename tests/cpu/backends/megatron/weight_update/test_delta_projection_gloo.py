@@ -103,11 +103,16 @@ def test_delta_sync_config_cli_admission(overrides, quant_cfg, expected):
     assert (delta_sync_config(_base_args(**overrides), quant_cfg) is not None) is expected
 
 
-def test_sglang_delta_sync_requested_matches_static_eligibility():
+def test_sglang_delta_sync_requested_matches_static_eligibility(monkeypatch):
+    import sys
+    from types import ModuleType
+
     from relax.backends.sglang.sglang_engine import _delta_sync_requested
 
     assert _delta_sync_requested(_base_args(), True) is True
     assert _delta_sync_requested(_base_args(), False) is False
+    assert _delta_sync_requested(_base_args(sglang_attn_dp_size=2), True, {"attn_dp_size": 1}) is True
+    assert _delta_sync_requested(_base_args(sglang_attn_dp_size=1), True, {"attn_dp_size": 2}) is False
     for overrides in (
         {"fully_async": False},
         {"hybrid": True},
@@ -118,6 +123,9 @@ def test_sglang_delta_sync_requested_matches_static_eligibility():
         {"megatron_to_hf_mode": "raw"},
     ):
         assert _delta_sync_requested(_base_args(**overrides), True) is False
+    monkeypatch.setitem(sys.modules, "relax.utils.device", ModuleType("relax.utils.device"))
+    assert _delta_sync_requested(_base_args(memory_weight_sync_config=None), True) is False
+    assert _delta_sync_requested(_base_args(), True) is True
 
 
 @pytest.mark.parametrize(
