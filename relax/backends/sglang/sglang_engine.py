@@ -471,12 +471,17 @@ def _run_scheduler_with_model_loading_timeout(
     return scheduler_entrypoint(*args, **kwargs)
 
 
-def _delta_sync_requested(args: Any, is_policy_engine: bool) -> bool:
+def _delta_sync_requested(
+    args: Any,
+    is_policy_engine: bool,
+    sglang_overrides: dict[str, Any] | None = None,
+) -> bool:
     if not is_policy_engine:
         return False
     from relax.distributed.delta_weight_sync.config import delta_sync_static_eligible
 
-    return delta_sync_static_eligible(args) and int(getattr(args, "sglang_attn_dp_size", 1) or 1) == 1
+    attn_dp = (sglang_overrides or {}).get("attn_dp_size", getattr(args, "sglang_attn_dp_size", 1))
+    return delta_sync_static_eligible(args) and int(attn_dp or 1) == 1
 
 
 def _run_scheduler_with_reply_forwarder(
@@ -1100,7 +1105,9 @@ class SGLangEngine(RayActor):
 
             warm_hf_checkpoint_page_cache(server_args_dict.get("model_path"))
 
-        if _delta_sync_requested(self.args, getattr(self, "is_policy_engine", True)):
+        if _delta_sync_requested(
+            self.args, getattr(self, "is_policy_engine", True), getattr(self, "sglang_overrides", None)
+        ):
             # Align NCCL_CUMEM_ENABLE with Actor training workers before spawning SGLang.
             os.environ.setdefault(
                 "NCCL_CUMEM_ENABLE",
@@ -2803,7 +2810,7 @@ def _compute_server_args(
                 and SHARD_P2P_LOADER not in loaders
             ):
                 loaders.append(SHARD_P2P_LOADER)
-        if _delta_sync_requested(args, is_policy_engine):
+        if _delta_sync_requested(args, is_policy_engine, sglang_overrides):
             from relax.backends.sglang.delta_weight_sync.delta_loader import DELTA_LOADER
 
             if DELTA_LOADER not in loaders:

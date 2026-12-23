@@ -119,9 +119,10 @@ def test_codec_encode_coalesce_bitmap_and_workspace():
         and [p["name"] for p in af[0][0]["params"]] == ["m.wq_a.weight", "m.wkv.weight"]
     )
 
-    ws = receiver_workspace_bytes(d1["tensors"], flushes=d1["flushes"])
+    assert receiver_workspace_bytes(d1["tensors"], flushes=d1["flushes"]) == 104
+    assert WireBucket(1 << 20, coalesce=True, workspace_budget_bytes=104).offer(d1, r1) is None
     with pytest.raises(ValueError, match="workspace budget"):
-        WireBucket(1 << 20, coalesce=True, workspace_budget_bytes=ws - 1).offer(d1, r1)
+        WireBucket(1 << 20, coalesce=True, workspace_budget_bytes=103).offer(d1, r1)
 
     shape, numel = (512, 512), 512 * 512
     low_pos, low_vals = torch.arange(0, 2600, dtype=torch.int32), torch.ones(2600, dtype=torch.bfloat16)
